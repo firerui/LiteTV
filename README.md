@@ -173,6 +173,25 @@ adb install -r LiteTV-vX.Y.Z.apk
 
 > Release 版已启用代码混淆（R8）与资源压缩，APK 体积更小。
 
+### GitHub Actions 自动编译
+
+仓库自带 workflow（`.github/workflows/android.yml`）：推送到 `main` / `feature/**`、推送 `v*` 标签、提交 PR 或手动触发时，自动跑单元测试并编译四个 ABI 的 APK，产物可在该次运行的 **Artifacts** 中下载。
+
+**签名密钥**：在仓库 *Settings → Secrets and variables → Actions* 中添加以下 Secrets：
+
+| Secret | 内容 |
+| --- | --- |
+| `RELEASE_KEYSTORE_BASE64` | keystore 文件的 Base64，用 `base64 -w0 litetv.keystore` 生成（macOS 用 `base64 -i litetv.keystore`） |
+| `RELEASE_KEYSTORE_PASSWORD` | keystore 密码 |
+| `RELEASE_KEY_ALIAS` | 密钥别名 |
+| `RELEASE_KEY_PASSWORD` | 密钥密码 |
+
+- **未配置**这些 Secrets（包括来自 fork 的 PR）时，产出的是 debug 签名的 APK，仅供测试安装。
+- **已配置**时产出签名的 Release APK，并附带 R8 的 `mapping.txt`。
+- 推送 `vX.Y.Z` 标签且已配置签名时，会自动创建 GitHub Release，附上 `LiteTV-vX.Y.Z-<abi>.apk` 与 `update.json`。版本号：`versionName` 取 `X.Y.Z`，`versionCode` = `X*10000 + Y*100 + Z`；非标签构建为 `<最近标签>-ci.<短 SHA>`，`versionCode` 取运行序号。
+
+> ⚠️ 应用内自更新会校验新 APK 与已安装版本是否出自同一把签名密钥，签名不同的包会被拒绝安装。请**始终使用同一把签名密钥**，并妥善备份 keystore 和密码——丢失后已安装的用户将无法再自动更新。
+
 ---
 
 ## 🚀 快速开始
