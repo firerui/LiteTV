@@ -22,9 +22,8 @@ local.properties
 *.log
 
 # Release Signing (Sensitive Files - DO NOT COMMIT)
-gradle.properties
+# gradle.properties 只含公共构建配置，已纳入版本控制；签名信息放在 ~/.gradle/gradle.properties 或用 -P 传入。
 keystore/
-!gradle.properties.example
 
 # Keystore and signing files
 *.keystore

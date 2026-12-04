@@ -94,18 +94,37 @@
 - 回看时画面左下角显示**回放标记**（可在设置 → 显示中关闭），提示当前不是直播
 - 仅接受 http/https 回看地址，安全解析
 
+### 🛡️ 网络代理（SOCKS5h / SOCKS5 / HTTP）
+- 设置 → 网络代理，或 Web 配置页「网络代理」卡片，填一个代理地址即可，留空即关闭：
+  - `socks5h://[用户名:密码@]主机:端口` —— **域名交给代理解析**（推荐），电视本机不做任何目标域名的 DNS 查询，无 DNS 泄露、不受本地 DNS 污染
+  - `socks5://[用户名:密码@]主机:端口` —— 本机解析域名，只把 IP 交给代理
+  - `http://[用户名:密码@]主机:端口` —— HTTP 代理（HTTPS 走 `CONNECT` 隧道，域名同样由代理解析）
+  - 未写端口时 socks 默认 1080、http 默认 8080；用户名 / 密码中的 `@ : %` 等字符需 % 编码
+- **全应用生效**：播放列表、EPG、台标、视频流（Media3 / OkHttp）与在线更新（GitHub）全部走同一代理
+- **TLS 不受影响**：HTTPS 在客户端与源站之间端到端加密，证书校验、内置的老设备根证书（`TlsCompat`）和主机名校验全部照旧
+- **局域网直连**（默认开启）：私有 IP（10/8、172.16/12、192.168/16、169.254/16、fc00::/7、fe80::/10）、单段主机名与 `.local` / `.lan` / `.home.arpa` 等内网域名不走代理，udpxy / rtp2httpd 组播转换照常使用；回环地址永远直连
+- **自定义直连列表**：逗号分隔，支持精确主机名、`*.example.com` / `.example.com` 后缀和 IPv4 CIDR（如 `10.1.0.0/16`）；判断只依据 URL 中的主机名，不会为此做 DNS 查询
+- **测试按钮**：通过代理与播放列表所在主机（未设置时为 github.com:443）建立隧道并显示耗时，可识别认证失败、代理不可达、目标不可达
+- **安全**：密码随其他设置经 Hawk 加密保存；电视设置页与 Web 页只显示 `******` 掩码，原样保存即保留旧密码，掩码换到其他代理主机上会被拒绝（防止把旧密码交给新服务器）
+- **实现方式**：应用内启动一个只监听 `127.0.0.1` 的本地 HTTP 代理桥，并安装进程级 `ProxySelector`，由桥自己实现 SOCKS5（RFC 1928 / 1929）与 HTTP CONNECT 去连接上游代理。这样 Android 5.x/6.x（系统 SOCKS 只支持 SOCKS4、不能传域名）也能用 socks5h，三套 HTTP 栈（HttpURLConnection、OkHttp、Media3）行为一致
+- 修改代理后新连接立即生效，并自动重新加载播放列表与 EPG；正在播放的流切台后即走新代理，如需确保所有已建立的连接都切换，重启应用即可
+- 限制：只代理 http/https（播放列表本身也只接受 http/https 源）；代理与源站之间的明文 HTTP 每个连接只承载一个请求（`Connection: close`）
+- 代理失效时不会绕过代理直连：视频流（OkHttp）与播放列表 / EPG（显式指定代理）都会直接报错。唯一例外是台标图片：Glide 走系统内置的 HttpURLConnection，它在代理连接失败时会按 Android 的旧行为尝试一次直连
+- 本地代理桥只监听 127.0.0.1，局域网其他设备无法使用；但同一台电视上的其他应用理论上可以连到这个端口（随机端口，仅转发到你配置的代理）
+
 ### 🌐 内置 Web 配置服务器（局域网远程配置）
 - Socket HTTP 服务器，零外部依赖，默认端口 **8899**
 - 浏览器打开 `http://电视IP:8899` 即可可视化配置
-- 与电视端设置面板**可配置项一致**：M3U 地址 / 本地文件（上传或移除）/ 合并同名频道 / EPG 地址 / EPG 来源优先级 / EPG 显示开关 / 回放标记开关 / 菜单透明度 / 画面输出方式 / 解码方式 / 视频直通
+- 与电视端设置面板**可配置项一致**：M3U 地址 / 本地文件（上传或移除）/ 合并同名频道 / EPG 地址 / EPG 来源优先级 / EPG 显示开关 / 回放标记开关 / 菜单透明度 / 画面输出方式 / 解码方式 / 视频直通 / 网络代理
   （本地文件只能上传或移除，不能浏览电视文件系统；Web 服务器端口不可在页面内修改）
-- REST 接口：`GET /config/get`、`POST /config/m3u-url`、`POST /config/epg-url`、`POST /config/epg-preference`、`POST /config/m3u-file-clear`、`POST /config/m3u-file-upload`（multipart 上传 M3U）、`POST /config/playback`、`POST /config/display`
+- REST 接口：`GET /config/get`、`POST /config/m3u-url`、`POST /config/epg-url`、`POST /config/epg-preference`、`POST /config/m3u-file-clear`、`POST /config/m3u-file-upload`（multipart 上传 M3U）、`POST /config/playback`、`POST /config/display`、`POST /config/proxy`（`proxy_url` / `proxy_bypass_lan` / `proxy_bypass`）、`POST /config/proxy-test`
 - 安全加固：跨站请求防护（Origin 校验）、请求体上限、超时、有界线程池
 
 ### ⚙️ 设置项
 - M3U 直播源地址、**本地 M3U 文件导入（U 盘 / 内部存储）**、EPG 地址、EPG 来源优先级（自动 / 优先 M3U 内置 / 仅用户配置）
 - **播放设置**（需重启应用生效）：画面输出（SurfaceView 推荐 / TextureView 兼容备用）、解码方式（自动 / 仅硬件 / 优先软件解码）、视频直通显示（实验）
 - Web 服务器开关（端口固定 8899，设置页会显示本机访问地址）
+- 网络代理：socks5h / socks5 / http 代理地址、局域网直连开关、自定义直连列表、连通性测试
 - EPG 显示开关、菜单与 HUD 背景透明度（半透明 / 半不透明 / 不透明）
 - 配置通过 Hawk（加密）持久化
 

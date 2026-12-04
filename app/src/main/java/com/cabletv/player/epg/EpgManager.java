@@ -1126,7 +1126,9 @@ public class EpgManager {
         String current = urlString;
         for (int redirect = 0; redirect <= MAX_REDIRECTS; redirect++) {
             URL url = new URL(current);
-            HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+            // Each hop picks its proxy afresh: a redirect may leave the LAN or enter it.
+            HttpURLConnection connection =
+                    (HttpURLConnection) com.cabletv.player.net.ProxyManager.openConnection(url);
             if (connection instanceof javax.net.ssl.HttpsURLConnection) {
                 // Old devices cannot validate the roots most EPG servers chain to now.
                 com.cabletv.player.util.TlsCompat.applyTo((javax.net.ssl.HttpsURLConnection) connection);

@@ -207,6 +207,12 @@ public class ConfigWebServer {
             } else if ("POST".equals(method) && "/config/channels".equals(path)) {
                 response = handleChannelsPost(body);
                 contentType = "application/json";
+            } else if ("POST".equals(method) && "/config/proxy".equals(path)) {
+                response = handleProxyPost(body);
+                contentType = "application/json";
+            } else if ("POST".equals(method) && "/config/proxy-test".equals(path)) {
+                response = handleProxyTestPost(body);
+                contentType = "application/json";
             } else if ("POST".equals(method) && "/config/update-settings".equals(path)) {
                 response = handleUpdateSettingsPost(body);
                 contentType = "application/json";
@@ -397,6 +403,15 @@ public class ConfigWebServer {
                 AppConfig.getVideoRenderMode() == AppConfig.RENDER_TEXTURE ? "texture" : "surface");
         config.addProperty("video_decode_mode", decodeModeName(AppConfig.getVideoDecodeMode()));
         config.addProperty("video_tunneling", AppConfig.isTunnelingEnabled());
+        // Proxy. The password never leaves the television: the page gets it masked and sends the
+        // mask back to mean "unchanged" (ProxyConfig.resolveSubmitted). The web server has no
+        // login, so anything it returns is readable by everyone on the LAN.
+        com.cabletv.player.net.ProxyConfig proxy =
+                com.cabletv.player.net.ProxyConfig.parseQuietly(AppConfig.getProxyUrl());
+        config.addProperty("proxy_url", proxy == null ? "" : proxy.toUrl(true));
+        config.addProperty("proxy_bypass_lan", AppConfig.isProxyBypassLan());
+        config.addProperty("proxy_bypass", AppConfig.getProxyBypassList());
+        config.addProperty("proxy_remote_dns", proxy != null && proxy.resolvesRemotely());
         // Update state, so the page can show what the television knows without polling it.
         config.addProperty("app_version_name", appContext == null ? "" : AppVersion.name(appContext));
         config.addProperty("app_version_code", appContext == null ? 0 : AppVersion.code(appContext));
@@ -606,6 +621,91 @@ public class ConfigWebServer {
             return true;
         }
         return "0".equals(value) || "1".equals(value) || "2".equals(value);
+    }
+
+    /**
+     * Saves the proxy: {@code proxy_url} (empty turns it off), {@code proxy_bypass_lan} (0/1) and
+     * {@code proxy_bypass}. Each is optional; an invalid URL changes nothing at all.
+     */
+    private static String handleProxyPost(String body) {
+        try {
+            Map<String, String> params = parseFormData(body);
+            String url = params.get("proxy_url");
+            String bypassLan = params.get("proxy_bypass_lan");
+            String bypass = params.get("proxy_bypass");
+            if (!isValidFlag(bypassLan)) {
+                return jsonResult(false, "Invalid proxy setting");
+            }
+            String resolved = null;
+            if (url != null) {
+                try {
+                    resolved = com.cabletv.player.net.ProxyConfig.resolveSubmitted(url,
+                            AppConfig.getProxyUrl());
+                } catch (com.cabletv.player.net.ProxyConfig.ParseException e) {
+                    JsonObject json = new JsonObject();
+                    json.addProperty("success", false);
+                    json.addProperty("error", e.error.name());
+                    json.addProperty("message", "Invalid proxy URL: " + e.getMessage());
+                    return json.toString();
+                }
+            }
+            if (bypass != null) {
+                AppConfig.setProxyBypassList(bypass);
+            }
+            if (bypassLan != null) {
+                AppConfig.setProxyBypassLan("1".equals(bypassLan));
+            }
+            // Last: the URL is what switches the proxy on, and the exceptions should be in place.
+            if (resolved != null) {
+                AppConfig.setProxyUrl(resolved);
+            }
+            return jsonResult(true, resolved != null && resolved.isEmpty()
+                    ? "Proxy turned off" : "Proxy saved");
+        } catch (Exception e) {
+            Log.e(TAG, "Error saving proxy settings", e);
+            return jsonResult(false, "Failed to save proxy settings");
+        }
+    }
+
+    /**
+     * Tests {@code proxy_url} (saved or not) by opening a tunnel through it. Runs on the worker
+     * thread of this request; the handshake is bounded by the bridge's upstream timeout.
+     */
+    private static String handleProxyTestPost(String body) {
+        try {
+            Map<String, String> params = parseFormData(body);
+            String url = params.get("proxy_url");
+            com.cabletv.player.net.ProxyConfig config;
+            try {
+                config = com.cabletv.player.net.ProxyConfig.parse(
+                        com.cabletv.player.net.ProxyConfig.resolveSubmitted(
+                                url == null ? AppConfig.getProxyUrl() : url,
+                                AppConfig.getProxyUrl()));
+            } catch (com.cabletv.player.net.ProxyConfig.ParseException e) {
+                JsonObject json = new JsonObject();
+                json.addProperty("success", false);
+                json.addProperty("error", e.error.name());
+                json.addProperty("message", "Invalid proxy URL: " + e.getMessage());
+                return json.toString();
+            }
+            if (config == null) {
+                return jsonResult(false, "No proxy to test");
+            }
+            com.cabletv.player.net.ProxyManager.TestResult result =
+                    com.cabletv.player.net.ProxyManager.test(config);
+            JsonObject json = new JsonObject();
+            json.addProperty("success", result.success);
+            json.addProperty("elapsed_ms", result.elapsedMs);
+            json.addProperty("target", result.target);
+            json.addProperty("auth_failed", result.authFailed);
+            json.addProperty("message", result.success
+                    ? "Reached " + result.target + " through the proxy in " + result.elapsedMs + " ms"
+                    : result.message);
+            return json.toString();
+        } catch (Exception e) {
+            Log.e(TAG, "Error testing proxy", e);
+            return jsonResult(false, "Failed to test the proxy");
+        }
     }
 
     private static String jsonResult(boolean success, String message) {

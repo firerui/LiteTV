@@ -208,7 +208,9 @@ public class ChannelRepository {
     }
 
     private String loadFromUrl(String urlString) throws IOException {
-        HttpURLConnection connection = (HttpURLConnection) new URL(urlString).openConnection();
+        // Through ProxyManager so the configured proxy (if any) is used explicitly, never bypassed.
+        HttpURLConnection connection = (HttpURLConnection)
+                com.cabletv.player.net.ProxyManager.openConnection(new URL(urlString));
         try {
             connection.setRequestMethod("GET");
             connection.setConnectTimeout(CONNECT_TIMEOUT_MS);

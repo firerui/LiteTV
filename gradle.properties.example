@@ -1,7 +1,12 @@
 # Release Signing Configuration (本地配置模板)
 #
-# 复制本文件为 gradle.properties，然后填入实际的签名信息。
-# gradle.properties 已被 .gitignore 忽略，请勿提交；本模板中不得写入真实口令。
+# 仓库根目录的 gradle.properties 已纳入版本控制，只放构建必需的公共配置
+# （android.useAndroidX、org.gradle.jvmargs），不要往里写签名信息。
+#
+# 签名信息请放在用户级的 ~/.gradle/gradle.properties（不在仓库内），
+# 把下面的 RELEASE_* / APP_VERSION_* 条目复制过去并填入实际值；
+# 或在命令行传入，例如：./gradlew assembleRelease -PRELEASE_KEYSTORE_PASSWORD=...
+# 本模板中不得写入真实口令。
 #
 # 创建签名库：
 # keytool -genkey -v \

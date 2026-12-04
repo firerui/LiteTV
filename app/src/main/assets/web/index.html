@@ -583,6 +583,44 @@
                 <div id="epgM3uInfo" class="info-card"></div>
             </div>
 
+            <!-- CARD: Network proxy -->
+            <div class="card">
+                <div class="card-header">
+                    <span class="card-header-icon">🛡️</span>
+                    <h2>网络代理 (SOCKS5h / HTTP)</h2>
+                </div>
+
+                <div class="form-group">
+                    <label for="proxyUrl">代理地址（留空 = 不使用代理）:</label>
+                    <input type="text" id="proxyUrl" autocomplete="off" spellcheck="false" placeholder="socks5h://127.0.0.1:1080">
+                    <div class="info">支持 <b>socks5h://</b>[用户名:密码@]主机:端口（域名由代理解析，推荐，无 DNS 泄露）、<b>socks5://</b>（域名由电视本机解析）、<b>http://</b>[用户名:密码@]主机:端口。播放列表、EPG、台标、视频流与在线更新均走代理，HTTPS 仍为端到端加密。用户名/密码含特殊字符请用 % 编码；页面只显示 ****** 掩码，原样保存即保留已存的密码。</div>
+                </div>
+
+                <div class="form-group">
+                    <label for="proxyBypass">不走代理的地址（逗号分隔）:</label>
+                    <input type="text" id="proxyBypass" autocomplete="off" spellcheck="false" placeholder="*.example.com, iptv.lan, 10.1.0.0/16">
+                </div>
+
+                <div class="toggle-row" onclick="toggleCheckbox('proxyBypassLan', event)">
+                    <div class="toggle-text">
+                        <span class="toggle-title">局域网地址直连</span>
+                        <span class="info" style="margin:0; font-size:11px;">私有 IP（10.x / 172.16-31.x / 192.168.x）与 .local / .lan 等内网域名不走代理，适合 udpxy / rtp2httpd 组播转换</span>
+                    </div>
+                    <label class="switch">
+                        <input type="checkbox" id="proxyBypassLan">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+
+                <div class="btn-group">
+                    <button onclick="saveProxy()">保存代理设置</button>
+                    <button class="btn-secondary" onclick="testProxy()">测试连通性</button>
+                    <button class="btn-secondary" onclick="clearProxy()">关闭代理</button>
+                </div>
+                <div id="proxyStatus" class="status"></div>
+                <div id="proxyActiveInfo" class="info-card"></div>
+            </div>
+
             <!-- CARD 3: Playback Engine & Display Settings -->
             <div class="card">
                 <div class="card-header">
@@ -861,6 +899,74 @@
             });
         }
 
+        const PROXY_ERRORS = {
+            MISSING_SCHEME: '代理地址需以 socks5h://、socks5:// 或 http:// 开头',
+            UNSUPPORTED_SCHEME: '不支持的代理类型，请使用 socks5h、socks5 或 http',
+            BAD_HOST: '代理主机地址无效',
+            BAD_PORT: '代理端口无效（1-65535）'
+        };
+
+        function showProxyStatus(ok, text) {
+            const status = document.getElementById('proxyStatus');
+            status.className = 'status ' + (ok ? 'success' : 'error');
+            status.textContent = (ok ? '✓ ' : '✗ ') + text;
+        }
+
+        function proxyErrorText(d) {
+            return (d.error && PROXY_ERRORS[d.error]) || d.message || '未知错误';
+        }
+
+        function renderProxyActive(url, remoteDns) {
+            document.getElementById('proxyActiveInfo').textContent = url
+                ? '当前代理: ' + url + (remoteDns ? '（域名由代理解析）' : '（域名由电视本机解析）')
+                : '当前未使用代理，所有连接直连';
+        }
+
+        function postProxy(body, okText) {
+            return fetch('/config/proxy', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: body})
+                .then(r => r.json()).then(d => {
+                    if (d.success) {
+                        showProxyStatus(true, okText || d.message);
+                        return fetch('/config/get').then(r => r.json()).then(c => {
+                            document.getElementById('proxyUrl').value = c.proxy_url || '';
+                            renderProxyActive(c.proxy_url || '', !!c.proxy_remote_dns);
+                        });
+                    }
+                    showProxyStatus(false, proxyErrorText(d));
+                }).catch(e => showProxyStatus(false, '网络错误: ' + e));
+        }
+
+        function saveProxy() {
+            const url = document.getElementById('proxyUrl').value.trim();
+            const body = 'proxy_url=' + encodeURIComponent(url)
+                + '&proxy_bypass_lan=' + (document.getElementById('proxyBypassLan').checked ? '1' : '0')
+                + '&proxy_bypass=' + encodeURIComponent(document.getElementById('proxyBypass').value.trim());
+            postProxy(body, url ? '代理已保存，新连接立即生效（正在播放的流建议重启应用）' : '已关闭代理');
+        }
+
+        function clearProxy() {
+            document.getElementById('proxyUrl').value = '';
+            postProxy('proxy_url=', '已关闭代理');
+        }
+
+        function testProxy() {
+            const url = document.getElementById('proxyUrl').value.trim();
+            if (!url) { showProxyStatus(false, '请先填写代理地址'); return; }
+            const status = document.getElementById('proxyStatus');
+            status.className = 'status';
+            status.textContent = '正在通过代理连接测试目标…';
+            fetch('/config/proxy-test', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: 'proxy_url=' + encodeURIComponent(url)})
+                .then(r => r.json()).then(d => {
+                    if (d.success) {
+                        showProxyStatus(true, '代理可用：' + d.elapsed_ms + ' ms 连通 ' + d.target);
+                    } else if (d.error) {
+                        showProxyStatus(false, proxyErrorText(d));
+                    } else {
+                        showProxyStatus(false, (d.auth_failed ? '代理认证失败：' : '代理测试失败：') + (d.message || ''));
+                    }
+                }).catch(e => showProxyStatus(false, '网络错误: ' + e));
+        }
+
         function saveUpdateSettings() {
             const body = 'update_auto_check=' + (document.getElementById('updateAutoCheck').checked ? '1' : '0');
             fetch('/config/update-settings', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: body})
@@ -981,6 +1087,10 @@
                     ? '当前生效 EPG: ' + active
                     : '当前无生效 EPG 来源';
                 document.getElementById('mergeSameName').checked = d.merge_same_name_channels !== false;
+                document.getElementById('proxyUrl').value = d.proxy_url || '';
+                document.getElementById('proxyBypass').value = d.proxy_bypass || '';
+                document.getElementById('proxyBypassLan').checked = d.proxy_bypass_lan !== false;
+                renderProxyActive(d.proxy_url || '', !!d.proxy_remote_dns);
                 document.getElementById('updateAutoCheck').checked = d.update_auto_check !== false;
                 renderUpdate(d);
             }).catch(e => {

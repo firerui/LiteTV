@@ -165,4 +165,28 @@
     <string name="merge_same_name_channels">Merge channels that share a name</string>
     <string name="merge_same_name_hint">When a playlist lists one channel once per source (subscription links often do), keep it as a single channel whose sources are tried in order. Playlists without repeated names are unaffected.</string>
     <string name="merge_same_name_saved">Channel merging saved (the playlist reloads now)</string>
+    <string name="proxy_section">Network Proxy</string>
+    <string name="proxy_url">Proxy URL (empty = no proxy)</string>
+    <string name="proxy_url_hint">socks5h://127.0.0.1:1080</string>
+    <string name="proxy_url_help" formatted="false">socks5h://[user:pass@]host:port (DNS resolved by the proxy, recommended), socks5://… (DNS resolved on this device) or http://[user:pass@]host:port. Playlists, EPG, logos, video streams and updates all go through it; HTTPS stays end-to-end encrypted. Special characters in the user name or password must be %-encoded.</string>
+    <string name="proxy_bypass">Do not proxy these hosts</string>
+    <string name="proxy_bypass_hint">*.example.com, 10.1.0.0/16</string>
+    <string name="proxy_bypass_lan">Connect directly to LAN addresses</string>
+    <string name="proxy_test">Test</string>
+    <string name="proxy_clear">Turn off</string>
+    <string name="proxy_saved">Proxy saved; new connections use it now (restart the app to move existing streams)</string>
+    <string name="proxy_cleared">Proxy turned off</string>
+    <string name="proxy_status_off">Not using a proxy</string>
+    <string name="proxy_status_on">In use: %1$s</string>
+    <string name="proxy_status_remote_dns">%1$s (DNS resolved by the proxy)</string>
+    <string name="proxy_status_local_dns">%1$s (DNS resolved on this device)</string>
+    <string name="proxy_testing">Testing the proxy…</string>
+    <string name="proxy_test_ok">Proxy works: reached %1$s in %2$d ms</string>
+    <string name="proxy_test_failed">Proxy test failed: %1$s</string>
+    <string name="proxy_test_empty">Enter a proxy URL first</string>
+    <string name="proxy_error_missing_scheme">The proxy URL must start with socks5h://, socks5:// or http://</string>
+    <string name="proxy_error_unsupported_scheme">Unsupported proxy type; use socks5h, socks5 or http</string>
+    <string name="proxy_error_bad_host">Invalid proxy host</string>
+    <string name="proxy_error_bad_port">Invalid proxy port (1-65535)</string>
+    <string name="proxy_error_bad_format">Invalid proxy URL: %1$s</string>
 </resources>

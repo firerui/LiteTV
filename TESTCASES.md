@@ -76,3 +76,42 @@ export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
 ```
 app/build/reports/tests/testDebugUnitTest/index.html
 ```
+
+---
+
+# 网络代理（SOCKS5h / HTTP）— 测试用例 (Proxy support — test cases)
+
+## 自动化测试
+
+| 编号 | 用例 | 自动化测试 | 验证点 |
+|------|------|-----------|--------|
+| P-01 | 空值 = 不使用代理 | `ProxyConfigTest.empty_meansNoProxy` | 关闭语义 |
+| P-02 | socks5h + % 编码的用户名密码，回写 / 掩码 | `socks5h_withCredentials` | 解析与掩码 |
+| P-03 | 默认端口（socks 1080 / http 8080）、远程/本地 DNS 类型 | `defaultPorts_andTypes` | 解析 |
+| P-04 | IPv6 代理地址 `[::1]` | `ipv6Host` | 解析 |
+| P-05 | 缺协议 / https / socks4 / 坏主机 / 坏端口 / 带路径 / 无用户名的密码 | `invalidValues_areRejectedWithAReason` | 错误码 |
+| P-06 | 掩码密码只对同一代理+用户保留，换主机被拒 | `maskedPassword_keepsStoredOne_onlyForTheSameProxyAndUser` | 防密码外泄 |
+| P-07 | 回环必直连、局域网直连开关、自定义列表（后缀 / 精确 / CIDR） | `bypass_loopbackAlways_lanWhenAsked_andUserPatterns` | 直连规则 |
+| P-08 | socks5h 明文 HTTP：目标域名 `origin.invalid` 以 ATYP=3 原样交给代理（本机未解析） | `LocalProxyBridgeTest.socks5h_plainHttp_hostNameIsResolvedByTheProxy` | 无 DNS 泄露 |
+| P-09 | socks5h + 用户名密码的 CONNECT 隧道双向传输 | `socks5h_connectTunnel_carriesBytesBothWays` | HTTPS 路径 |
+| P-10 | socks5 密码错误 → 502 | `socks5h_wrongPassword_isA502` | 失败处理 |
+| P-11 | socks5（本地解析）发送 IP（ATYP=1） | `socks5_resolvesLocally_andSendsAnAddress` | socks5 语义 |
+| P-12 | HTTP 上游：绝对形式转发 + Basic 认证 | `http_plainRequest_isForwardedWithTheUpstreamCredentials` | HTTP 代理 |
+| P-13 | HTTP 上游 CONNECT 隧道；缺凭据报 407 认证错误 | `http_connectTunnel_works_andMissingCredentialsAreReported` | HTTP 代理 |
+| P-14 | 代理关闭时桥直连 | `noUpstream_meansDirect` | 竞态兜底 |
+| P-15 | ProxySelector：http/https 走桥、局域网/列表/socket:// 直连、关闭时交回系统代理 | `selector_routesHttpThroughTheBridge_andKeepsTheRestDirect` | 路由 |
+| P-16 | 代理设置读写 + 变更触发播放列表与 EPG 重载 | `AppConfigStoreTest.proxySettings_roundTrip_andReloadPlaylistAndGuide` | 配置层 |
+| P-17 | Web 页面与 `/config/get` 覆盖 `proxy_url` / `proxy_bypass_lan` / `proxy_bypass` | `WebSettingsContractTest.*`（WebSetting 新增三项） | Web 契约 |
+
+## 需要真机验证的手动用例
+
+| 编号 | 步骤 | 预期 |
+|------|------|------|
+| PM-01（核心） | 设置 → 网络代理填 `socks5h://电脑IP:1080`（电脑上运行任一 SOCKS5 服务）→ 保存 | 提示已保存；状态显示「域名由代理解析」；播放列表与 EPG 自动重新加载；切台后视频正常；代理服务端日志能看到目标域名 |
+| PM-02 | 同上，在路由器 / 抓包上观察电视的 DNS 请求 | 除代理服务器自身的主机名外，没有播放列表 / 直播源域名的 DNS 查询 |
+| PM-03 | 填 `http://user:pass@电脑IP:8080`（需认证的 HTTP 代理）→ 测试 | 显示「代理可用：xx ms 连通 …」；把密码改错再测试 → 显示失败原因 407 |
+| PM-04 | Android 5.1 / 6.0 设备上使用 socks5h | 与新系统行为一致（系统自带 SOCKS 仅 SOCKS4，本实现不依赖它） |
+| PM-05 | 局域网 udpxy / rtp2httpd 源（`http://192.168.x.x:4022/...`），代理开启且「局域网直连」开 | 正常播放；关闭「局域网直连」后改为经代理（远程代理通常连不到，预期失败） |
+| PM-06 | 浏览器打开 `http://电视IP:8899` → 网络代理卡片 | 显示 `******` 掩码；原样保存不丢密码；点「测试连通性」显示结果 |
+| PM-07 | 代理服务停掉后切台 / 刷新播放列表 | 播放失败提示、播放列表加载失败，不会绕过代理直连（台标图片除外，见 README） |
+| PM-08 | 设置页「检查更新」在代理开启时 | 通过代理访问 GitHub 成功 |

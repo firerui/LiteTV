@@ -106,6 +106,29 @@ public class AppConfigStoreTest {
         assertFalse(AppConfig.affectsGuide(neither));
     }
 
+    /** A proxy change reloads playlist and guide, which may have failed without it. */
+    @Test
+    public void proxySettings_roundTrip_andReloadPlaylistAndGuide() {
+        assertEquals("", AppConfig.getProxyUrl());
+        assertTrue(AppConfig.isProxyBypassLan());
+        AppConfig.setProxyUrl(" socks5h://127.0.0.1:1080 ");
+        AppConfig.setProxyBypassLan(false);
+        AppConfig.setProxyBypassList("*.lan");
+        assertEquals("socks5h://127.0.0.1:1080", AppConfig.getProxyUrl());
+        assertFalse(AppConfig.isProxyBypassLan());
+        assertEquals("*.lan", AppConfig.getProxyBypassList());
+
+        Set<String> proxy = new HashSet<>();
+        proxy.add("app_proxy_url");
+        assertTrue(AppConfig.affectsProxy(proxy));
+        assertTrue(AppConfig.affectsPlaylist(proxy));
+        assertTrue(AppConfig.affectsGuide(proxy));
+
+        Set<String> other = new HashSet<>();
+        other.add("app_m3u_url");
+        assertFalse(AppConfig.affectsProxy(other));
+    }
+
     @Test
     public void aThrowingListenerDoesNotBreakTheWrite() {
         AppConfig.OnSettingsChangedListener bad = keys -> {

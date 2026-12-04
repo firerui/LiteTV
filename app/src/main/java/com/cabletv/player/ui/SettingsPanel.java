@@ -19,6 +19,8 @@ import android.widget.Toast;
 
 import com.cabletv.player.R;
 import com.cabletv.player.config.AppConfig;
+import com.cabletv.player.net.ProxyConfig;
+import com.cabletv.player.net.ProxyManager;
 import com.cabletv.player.server.ConfigWebServer;
 import com.cabletv.player.update.ApkInstaller;
 import com.cabletv.player.update.AppVersion;
@@ -105,6 +107,12 @@ public class SettingsPanel extends android.widget.FrameLayout implements UpdateM
     private TextView mUpdateChangelogText;
     private TextView mUpdateLastCheckText;
     private Button mUpdateActionButton;
+    private EditText mProxyUrlInput;
+    private EditText mProxyBypassInput;
+    private ToggleSwitchView mProxyBypassLanToggle;
+    private TextView mProxyStatusText;
+    /** Bumped for every test, so a slow answer for an earlier test is not shown over a newer one. */
+    private int mProxyTestGeneration;
 
     /** Error string id of the last failed file copy (0 when none). */
     private int mLastFilePickError = 0;
@@ -155,6 +163,12 @@ public class SettingsPanel extends android.widget.FrameLayout implements UpdateM
         mUpdateChangelogText = findViewById(R.id.update_changelog_text);
         mUpdateLastCheckText = findViewById(R.id.update_last_check_text);
         mUpdateActionButton = findViewById(R.id.check_update_btn);
+        mProxyUrlInput = findViewById(R.id.proxy_url_input);
+        mProxyBypassInput = findViewById(R.id.proxy_bypass_input);
+        prepareTextField(mProxyUrlInput);
+        prepareTextField(mProxyBypassInput);
+        mProxyBypassLanToggle = findViewById(R.id.proxy_bypass_lan_toggle);
+        mProxyStatusText = findViewById(R.id.proxy_status_text);
     }
 
     /**
@@ -326,6 +340,15 @@ public class SettingsPanel extends android.widget.FrameLayout implements UpdateM
         findViewById(R.id.pick_m3u_file_btn).setOnClickListener(v -> pickM3uFile());
         findViewById(R.id.scan_m3u_file_btn).setOnClickListener(v -> showFolderImportDialog());
         findViewById(R.id.clear_m3u_file_btn).setOnClickListener(v -> clearM3uFile());
+        findViewById(R.id.save_proxy_btn).setOnClickListener(v -> saveProxy());
+        findViewById(R.id.test_proxy_btn).setOnClickListener(v -> testProxy());
+        findViewById(R.id.clear_proxy_btn).setOnClickListener(v -> clearProxy());
+        mProxyBypassLanToggle.setOnCheckedChangeListener((btn, isChecked) -> {
+            if (isChecked != AppConfig.isProxyBypassLan()) {
+                AppConfig.setProxyBypassLan(isChecked);
+                renderProxyStatus();
+            }
+        });
         mWebServerToggle.setOnCheckedChangeListener((btn, isChecked) -> handleWebServerToggle(isChecked));
         mUpdateActionButton.setOnClickListener(v -> handleUpdateAction());
         mMergeSameNameToggle.setOnCheckedChangeListener((btn, isChecked) -> {
@@ -399,6 +422,113 @@ public class SettingsPanel extends android.widget.FrameLayout implements UpdateM
         updateM3uFileInfo();
         updateM3uDropDirText();
         updateWebServerAddress();
+        loadProxyValues();
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // Network proxy
+    // ------------------------------------------------------------------------------------------
+
+    private void loadProxyValues() {
+        // The password is shown masked; saving the mask back keeps the stored password
+        // (ProxyConfig.resolveSubmitted), so it never has to be displayed on the television.
+        ProxyConfig stored = ProxyConfig.parseQuietly(AppConfig.getProxyUrl());
+        mProxyUrlInput.setText(stored == null ? AppConfig.getProxyUrl() : stored.toUrl(true));
+        mProxyBypassInput.setText(AppConfig.getProxyBypassList());
+        mProxyBypassLanToggle.setChecked(AppConfig.isProxyBypassLan());
+        renderProxyStatus();
+    }
+
+    private void renderProxyStatus() {
+        ProxyConfig current = ProxyConfig.parseQuietly(AppConfig.getProxyUrl());
+        if (current == null) {
+            mProxyStatusText.setText(R.string.proxy_status_off);
+            return;
+        }
+        String endpoint = current.type.scheme + "://" + current.endpoint();
+        String described = getContext().getString(current.resolvesRemotely()
+                ? R.string.proxy_status_remote_dns : R.string.proxy_status_local_dns, endpoint);
+        mProxyStatusText.setText(getContext().getString(R.string.proxy_status_on, described));
+    }
+
+    /** The URL to store for what is in the field, or null after telling the user what is wrong. */
+    private String proxyUrlFromField() {
+        String typed = mProxyUrlInput.getText().toString().trim();
+        try {
+            return ProxyConfig.resolveSubmitted(typed, AppConfig.getProxyUrl());
+        } catch (ProxyConfig.ParseException e) {
+            Toast.makeText(getContext(), proxyErrorText(e), Toast.LENGTH_LONG).show();
+            return null;
+        }
+    }
+
+    private String proxyErrorText(ProxyConfig.ParseException e) {
+        switch (e.error) {
+            case MISSING_SCHEME:
+                return getContext().getString(R.string.proxy_error_missing_scheme);
+            case UNSUPPORTED_SCHEME:
+                return getContext().getString(R.string.proxy_error_unsupported_scheme);
+            case BAD_HOST:
+                return getContext().getString(R.string.proxy_error_bad_host);
+            case BAD_PORT:
+                return getContext().getString(R.string.proxy_error_bad_port);
+            default:
+                return getContext().getString(R.string.proxy_error_bad_format, e.getMessage());
+        }
+    }
+
+    private void saveProxy() {
+        String url = proxyUrlFromField();
+        if (url == null) {
+            return;
+        }
+        // Bypass list first: the URL write is what switches the proxy on, and by then the
+        // exceptions should already be in place.
+        AppConfig.setProxyBypassList(mProxyBypassInput.getText().toString());
+        AppConfig.setProxyUrl(url);
+        Toast.makeText(getContext(), url.isEmpty() ? R.string.proxy_cleared : R.string.proxy_saved,
+                Toast.LENGTH_LONG).show();
+        loadProxyValues();
+        mHost.onConfigurationChanged();
+    }
+
+    private void clearProxy() {
+        AppConfig.setProxyUrl("");
+        Toast.makeText(getContext(), R.string.proxy_cleared, Toast.LENGTH_SHORT).show();
+        loadProxyValues();
+        mHost.onConfigurationChanged();
+    }
+
+    /** Tests what is in the field (saved or not), off the main thread. */
+    private void testProxy() {
+        String url = proxyUrlFromField();
+        if (url == null) {
+            return;
+        }
+        final ProxyConfig config = ProxyConfig.parseQuietly(url);
+        if (config == null) {
+            mProxyStatusText.setText(R.string.proxy_test_empty);
+            return;
+        }
+        final int generation = ++mProxyTestGeneration;
+        mProxyStatusText.setText(R.string.proxy_testing);
+        Thread worker = new Thread(() -> {
+            final ProxyManager.TestResult result = ProxyManager.test(config);
+            post(() -> {
+                if (generation != mProxyTestGeneration) {
+                    return;
+                }
+                if (result.success) {
+                    mProxyStatusText.setText(getContext().getString(R.string.proxy_test_ok,
+                            result.target, (int) result.elapsedMs));
+                } else {
+                    mProxyStatusText.setText(getContext().getString(R.string.proxy_test_failed,
+                            result.message));
+                }
+            });
+        }, "proxy-test");
+        worker.setDaemon(true);
+        worker.start();
     }
 
     /** Follows the updater while the panel is on screen. */

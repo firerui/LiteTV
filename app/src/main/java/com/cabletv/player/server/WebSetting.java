@@ -25,7 +25,10 @@ enum WebSetting {
     VIDEO_RENDER_MODE("video_render_mode", "app_video_render_mode"),
     VIDEO_DECODE_MODE("video_decode_mode", "app_video_decode_mode"),
     VIDEO_TUNNELING("video_tunneling", "app_video_tunneling"),
-    UPDATE_AUTO_CHECK("update_auto_check", "app_update_auto_check");
+    UPDATE_AUTO_CHECK("update_auto_check", "app_update_auto_check"),
+    PROXY_URL("proxy_url", "app_proxy_url"),
+    PROXY_BYPASS_LAN("proxy_bypass_lan", "app_proxy_bypass_lan"),
+    PROXY_BYPASS("proxy_bypass", "app_proxy_bypass");
 
     /** The name used on the wire: JSON key, form field and JS variable alike. */
     final String field;

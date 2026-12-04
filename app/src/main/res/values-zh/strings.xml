@@ -165,4 +165,28 @@
     <string name="merge_same_name_channels">合并同名频道</string>
     <string name="merge_same_name_hint">当播放列表把同一频道按不同源重复列出时（订阅链接常见），合并为一个频道并依次尝试各个源。列表本身没有重复时无任何影响。</string>
     <string name="merge_same_name_saved">合并设置已保存（正在重新加载播放列表）</string>
+    <string name="proxy_section">网络代理</string>
+    <string name="proxy_url">代理地址（留空 = 不使用代理）</string>
+    <string name="proxy_url_hint">socks5h://127.0.0.1:1080</string>
+    <string name="proxy_url_help" formatted="false">支持 socks5h://[用户名:密码@]主机:端口（由代理解析域名，推荐）、socks5://…（本机解析域名）和 http://[用户名:密码@]主机:端口。播放列表、EPG、台标、视频流和在线更新都会走代理；HTTPS 仍为端到端加密。用户名或密码含特殊字符时需 % 编码。</string>
+    <string name="proxy_bypass">不走代理的地址</string>
+    <string name="proxy_bypass_hint">*.example.com, 10.1.0.0/16</string>
+    <string name="proxy_bypass_lan">局域网地址直连（不走代理）</string>
+    <string name="proxy_test">测试</string>
+    <string name="proxy_clear">关闭代理</string>
+    <string name="proxy_saved">代理已保存，新连接立即生效（正在播放的流建议重启应用）</string>
+    <string name="proxy_cleared">已关闭代理</string>
+    <string name="proxy_status_off">当前未使用代理</string>
+    <string name="proxy_status_on">当前代理：%1$s</string>
+    <string name="proxy_status_remote_dns">%1$s（域名由代理解析）</string>
+    <string name="proxy_status_local_dns">%1$s（域名由本机解析）</string>
+    <string name="proxy_testing">正在测试代理…</string>
+    <string name="proxy_test_ok">代理可用：%2$d ms 连通 %1$s</string>
+    <string name="proxy_test_failed">代理测试失败：%1$s</string>
+    <string name="proxy_test_empty">请先填写代理地址</string>
+    <string name="proxy_error_missing_scheme">代理地址需以 socks5h://、socks5:// 或 http:// 开头</string>
+    <string name="proxy_error_unsupported_scheme">不支持的代理类型，请使用 socks5h、socks5 或 http</string>
+    <string name="proxy_error_bad_host">代理主机地址无效</string>
+    <string name="proxy_error_bad_port">代理端口无效（1-65535）</string>
+    <string name="proxy_error_bad_format">代理地址格式错误：%1$s</string>
 </resources>

@@ -4,6 +4,7 @@ import android.app.Application;
 import android.util.Log;
 
 import com.cabletv.player.config.AppConfig;
+import com.cabletv.player.net.ProxyManager;
 import com.cabletv.player.util.TlsCompat;
 import com.cabletv.player.update.UpdateManager;
 import com.orhanobut.hawk.Hawk;
@@ -23,6 +24,9 @@ public class App extends Application {
         // Old Android releases cannot validate the chains GitHub and Let's Encrypt use now; this
         // extends the trust store for our own connections before anything needs it.
         TlsCompat.init(this);
+        // Proxy support (socks5h / socks5 / http). Installs the process-wide ProxySelector, so it
+        // has to run before any HTTP client – the player's, Glide's, the updater's – is built.
+        ProxyManager.install();
         applyPlayerConfiguration();
         setupExceptionHandler();
         // Delayed and silent: it must not slow down the first channel nor pop anything on screen.

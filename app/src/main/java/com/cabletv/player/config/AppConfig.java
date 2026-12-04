@@ -48,12 +48,21 @@ public class AppConfig {
      */
     public static boolean affectsPlaylist(java.util.Set<String> keys) {
         return keys.contains(M3U_URL_KEY) || keys.contains(M3U_FILE_PATH_KEY)
-                || keys.contains(MERGE_SAME_NAME_CHANNELS_KEY);
+                || keys.contains(MERGE_SAME_NAME_CHANNELS_KEY)
+                // A playlist that failed to load before the proxy was set should load now.
+                || affectsProxy(keys);
+    }
+
+    /** Whether a change to these keys affects how connections are proxied. */
+    public static boolean affectsProxy(java.util.Set<String> keys) {
+        return keys.contains(PROXY_URL_KEY) || keys.contains(PROXY_BYPASS_LAN_KEY)
+                || keys.contains(PROXY_BYPASS_LIST_KEY);
     }
 
     /** Whether a change to these keys affects the guide. */
     public static boolean affectsGuide(java.util.Set<String> keys) {
-        return keys.contains(EPG_URL_KEY) || keys.contains(EPG_PREFERENCE_KEY);
+        return keys.contains(EPG_URL_KEY) || keys.contains(EPG_PREFERENCE_KEY)
+                || affectsProxy(keys);
     }
 
     /** Whether a change to these keys affects sidebar and HUD opacity. */
@@ -114,6 +123,9 @@ public class AppConfig {
     private static final String UPDATE_PENDING_NAME_KEY = "app_update_pending_name";
     private static final String MERGE_SAME_NAME_CHANNELS_KEY = "app_merge_same_name_channels";
     private static final String CATCHUP_BADGE_KEY = "app_catchup_badge";
+    private static final String PROXY_URL_KEY = "app_proxy_url";
+    private static final String PROXY_BYPASS_LAN_KEY = "app_proxy_bypass_lan";
+    private static final String PROXY_BYPASS_LIST_KEY = "app_proxy_bypass";
 
     private static final String DEFAULT_EPG_URL = "";
     /**
@@ -409,5 +421,41 @@ public class AppConfig {
 
     public static void setCatchupBadgeEnabled(boolean enabled) {
         write(CATCHUP_BADGE_KEY, enabled);
+    }
+
+    // Network proxy (see com.cabletv.player.net.ProxyManager)
+    /**
+     * The upstream proxy as a URL: {@code socks5h://}, {@code socks5://} or {@code http://},
+     * optionally with {@code user:password@}. Empty means no proxy. Stored through Hawk like every
+     * other setting, so the password is not kept in plain text.
+     */
+    public static String getProxyUrl() {
+        return read(PROXY_URL_KEY, "");
+    }
+
+    public static void setProxyUrl(String url) {
+        write(PROXY_URL_KEY, url == null ? "" : url.trim());
+    }
+
+    /**
+     * Whether private addresses and LAN-only names skip the proxy. On by default: an IPTV setup
+     * often has a multicast-to-HTTP bridge or playlist server at home that a remote proxy cannot
+     * reach.
+     */
+    public static boolean isProxyBypassLan() {
+        return read(PROXY_BYPASS_LAN_KEY, true);
+    }
+
+    public static void setProxyBypassLan(boolean bypass) {
+        write(PROXY_BYPASS_LAN_KEY, bypass);
+    }
+
+    /** Extra hosts that skip the proxy: exact names, *.domain, .domain or IPv4 CIDR, comma separated. */
+    public static String getProxyBypassList() {
+        return read(PROXY_BYPASS_LIST_KEY, "");
+    }
+
+    public static void setProxyBypassList(String list) {
+        write(PROXY_BYPASS_LIST_KEY, list == null ? "" : list.trim());
     }
 }
